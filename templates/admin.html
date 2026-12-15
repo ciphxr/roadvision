@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block title %}Review · RoadVision AI{% endblock %}
+{% block content %}<div class="lead"><h1>Review reports</h1>{% if pending_dups %}<span class="notice" style="margin:0">{{ pending_dups }} possible duplicate{{ 's' if pending_dups != 1 }} awaiting review</span>{% endif %}</div>
+<form method="get" class="panel inline">
+<div><label for="f1">Road</label><input id="f1" name="road" value="{{ q.road or '' }}"></div>
+<div><label for="f2">Category</label><select id="f2" name="damage_class"><option value="">All</option>{% for k,v in CLASSES.items() %}<option value="{{ k }}" {{ 'selected' if q.damage_class==k }}>{{ v }}</option>{% endfor %}</select></div>
+<div><label for="f3">Status</label><select id="f3" name="status"><option value="">All</option>{% for s in STATUSES %}<option {{ 'selected' if q.status==s }}>{{ s }}</option>{% endfor %}</select></div>
+<div><label for="f4">From</label><input id="f4" type="date" name="from" value="{{ q['from'] or '' }}"></div>
+<div><label for="f5">To</label><input id="f5" type="date" name="to" value="{{ q.to or '' }}"></div>
+<div><label for="f6">Sort</label><select id="f6" name="sort"><option value="">Newest</option><option value="priority" {{ 'selected' if q.sort=='priority' }}>Priority</option></select></div>
+<button class="btn sm">Apply filters</button><a class="btn alt sm" href="{{ url_for('admin') }}">Clear</a></form>
+{% include "_table.html" %}{% endblock %}

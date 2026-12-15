@@ -1,0 +1,11 @@
+<div class="scroll"><table><thead><tr><th>#</th><th>Road</th><th>Damage</th><th>Severity</th><th>Priority</th><th>Status</th><th>Reported</th></tr></thead><tbody>
+{% for r in reports %}<tr>
+<td><a href="{{ url_for('report', rid=r.report_id) }}">{{ r.report_id }}</a></td>
+<td><a href="{{ url_for('report', rid=r.report_id) }}">{{ r.road_name }}</a></td>
+<td>{% if r.classes %}{% for c in r.classes.split(',') %}{{ CLASSES.get(c, c) }}{{ ', ' if not loop.last }}{% endfor %} ({{ r.n_det }}){% else %}<span class="muted">None detected</span>{% endif %}</td>
+<td>{% if r.severity %}<span class="badge b-{{ r.severity|lower }}">{{ r.severity }}</span>{% else %}-{% endif %}</td>
+<td>{% if r.priority %}<span class="badge b-{{ r.priority|lower }}">{{ r.priority }}</span>{% endif %}</td>
+<td><span class="badge b-{{ r.status|lower|replace(' ','-') }}">{{ r.status }}</span></td>
+<td class="small">{{ r.created_at[:10] }}</td></tr>
+{% else %}<tr><td colspan="7" class="muted">No reports found.</td></tr>{% endfor %}
+</tbody></table></div>

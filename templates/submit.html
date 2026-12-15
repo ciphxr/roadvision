@@ -1,0 +1,28 @@
+{% extends "base.html" %}{% block title %}Report damage · RoadVision AI{% endblock %}
+{% block head %}<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>{% endblock %}
+{% block content %}<h1>Report road damage</h1>
+<form method="post" enctype="multipart/form-data" class="grid2"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="panel">
+<label for="rn">Road name</label><input id="rn" name="road_name" required value="{{ form.road_name if form }}">
+<label for="rc">Road type</label><select id="rc" name="road_class">{% for c in ROAD_CLASSES %}<option {{ 'selected' if form and form.road_class==c }}>{{ c }}</option>{% endfor %}</select>
+<label for="ds">What do you see? (optional)</label><textarea id="ds" name="description" rows="3">{{ form.description if form }}</textarea>
+<label for="ph">Photos (JPG, PNG, WebP)</label><input id="ph" name="photos" type="file" accept="image/*" multiple required>
+<p class="small muted">Severity is an AI estimate that an inspector will verify.</p>
+<button class="btn">Submit and analyse</button></div>
+<div class="panel"><h3>Where is it?</h3>
+<button type="button" class="btn alt sm" id="gps">Use my current location</button>
+<p class="small muted">Your location is only read when you press this button. Or click the map to place the pin; drag it to adjust.</p>
+<div id="pick"></div>
+<input type="hidden" name="latitude" id="lat" value="{{ form.latitude if form }}"><input type="hidden" name="longitude" id="lng" value="{{ form.longitude if form }}">
+<p class="small" id="coords" aria-live="polite">No location selected.</p></div></form>
+<script>
+const map=L.map('pick').setView([-6.2088,106.8456],12);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
+let mk=null;const $=id=>document.getElementById(id);
+function fill(a,b){$('lat').value=a.toFixed(6);$('lng').value=b.toFixed(6);$('coords').textContent='Selected: '+a.toFixed(5)+', '+b.toFixed(5);}
+function setPos(a,b,zoom){if(!mk){mk=L.marker([a,b],{draggable:true}).addTo(map);mk.on('dragend',()=>{const p=mk.getLatLng();fill(p.lat,p.lng)})}else mk.setLatLng([a,b]);fill(a,b);if(zoom)map.setView([a,b],17)}
+map.on('click',e=>setPos(e.latlng.lat,e.latlng.lng));
+$('gps').onclick=()=>{if(!navigator.geolocation){alert('This browser cannot share location. Click the map instead.');return}
+navigator.geolocation.getCurrentPosition(p=>setPos(p.coords.latitude,p.coords.longitude,true),()=>alert('Location permission was denied. Click the map to place the pin instead.'))};
+if($('lat').value)setPos(+$('lat').value,+$('lng').value,true);
+</script>{% endblock %}

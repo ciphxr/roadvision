@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% block title %}Users · RoadVision AI{% endblock %}
+{% block content %}<h1>User management</h1><div class="scroll"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th></tr></thead><tbody>
+{% for u in users %}<tr><td>{{ u.name }}</td><td>{{ u.email }}</td><td>
+{% if u.user_id == g.user.user_id %}{{ u.role }} (you){% else %}<form method="post" action="{{ url_for('set_role', uid=u.user_id) }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<select name="role" aria-label="Role for {{ u.name }}">{% for ro in ROLES %}<option {{ 'selected' if ro==u.role }}>{{ ro }}</option>{% endfor %}</select><button class="btn sm">Save</button></form>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>{% endblock %}
