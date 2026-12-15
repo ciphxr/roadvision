@@ -1,0 +1,4 @@
+flask>=3.0
+pillow>=10.0
+# Real detection (optional until you have trained weights):
+# ultralytics>=8.3

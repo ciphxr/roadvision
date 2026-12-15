@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RoadVision AI</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="{{ url_for('static', filename='map.css') }}">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script></head><body>
+<header class="map-topbar">
+  <a class="map-brand" href="{{ url_for('home') }}">RoadVision AI</a>
+  <nav id="mapTopNav" aria-label="Main navigation">
+    <a href="{{ url_for('home') }}">Map</a>
+    <a href="{{ url_for('history') }}">My reports</a>
+    {% if g.user.role in STAFF %}<a href="{{ url_for('admin') }}">Review</a><a href="{{ url_for('analytics') }}">Analytics</a>{% endif %}
+    {% if g.user.role == 'administrator' %}<a href="{{ url_for('users') }}">Users</a>{% endif %}
+    <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button>Log out</button></form>
+  </nav>
+</header>
+<div id="map" aria-label="Map of reported road damage"></div>
+
+<form class="search" id="searchForm" role="search">
+  <button type="button" class="ibtn" id="menuBtn" aria-label="Menu"><svg class="ic" viewBox="0 0 24 24"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg></button>
+  <input id="q" type="search" placeholder="Search a place or road" aria-label="Search a place or road" autocomplete="off">
+  <button class="ibtn" aria-label="Search"><svg class="ic" viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg></button>
+</form>
+<div class="hint" id="hint">Click the map to pick a spot</div>
+<button class="fab" id="locate" aria-label="Go to my location"><svg class="ic" viewBox="0 0 24 24"><path d="M12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm8.94 3A8.994 8.994 0 0 0 13 3.06V1h-2v2.06A8.994 8.994 0 0 0 3.06 11H1v2h2.06A8.994 8.994 0 0 0 11 20.94V23h2v-2.06A8.994 8.994 0 0 0 20.94 13H23v-2h-2.06zM12 19c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/></svg></button>
+
+<nav class="panel menu" id="menu" hidden aria-label="Main menu">
+  <div class="ph"><h1>RoadVision AI</h1><button class="ibtn closeBtn" data-close="menu" aria-label="Close menu"><svg class="ic" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button></div>
+  <p class="pb muted" style="padding-bottom:0">Signed in as {{ g.user.name }}</p>
+  <div class="pb">
+    <label for="cartoApiKey">CARTO API key</label>
+    <input id="cartoApiKey" type="password" placeholder="Enter CARTO API key" autocomplete="off" spellcheck="false">
+    <button class="btn primary keyApply" id="applyCartoKey" type="button">Use CARTO Voyager</button>
+    <button class="btn keyApply" id="useOsm" type="button">Use OpenStreetMap</button>
+    <p class="small muted" id="cartoKeyStatus" role="status">OpenStreetMap is active and does not need an API key. CARTO keys are sent to CARTO only and are not saved by this app.</p>
+  </div>
+  <a href="{{ url_for('history') }}">My reports</a>
+  {% if g.user.role in STAFF %}<hr><a href="{{ url_for('admin') }}">Review reports</a><a href="{{ url_for('analytics') }}">Analytics</a>{% endif %}
+  {% if g.user.role == 'administrator' %}<a href="{{ url_for('users') }}">Users</a>{% endif %}
+  <hr><form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="mi">Log out</button></form>
+</nav>
+
+<aside class="panel" id="side" hidden aria-labelledby="sideTitle">
+  <div class="ph"><h1 id="sideTitle">Report road damage</h1><button class="ibtn closeBtn" data-close="side" aria-label="Close report panel"><svg class="ic" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button></div>
+  <div class="pb">
+    <form id="rf" enctype="multipart/form-data"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="latitude" id="lat"><input type="hidden" name="longitude" id="lng">
+      <div class="coords"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 0 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg><span id="coordTxt">No spot selected</span></div>
+      <label for="rn">Road name</label><input id="rn" name="road_name" required>
+      <label for="rc">Road type</label><select id="rc" name="road_class">{% for c in ROAD_CLASSES %}<option>{{ c }}</option>{% endfor %}</select>
+      <label for="ds">Description (optional)</label><textarea id="ds" name="description" rows="3"></textarea>
+      <label for="ph">Photos</label><input id="ph" name="photos" type="file" accept="image/*" multiple required>
+      <p class="small muted">The AI marks and classifies damage in your photos. Severity is an estimate that an inspector verifies.</p>
+      {% if mode == 'no-model' %}<div class="note small">No detection model is loaded yet, so photos will be saved but not analysed.</div>
+      {% elif mode == 'demo' %}<div class="note small">Demo mode: detections are random.</div>{% endif %}
+      <div class="err" id="errs" role="alert" hidden></div>
+      <button class="btn primary full" id="send">Submit report</button>
+    </form>
+    <div id="done" hidden></div>
+  </div>
+</aside>
+
+<script>
+const $=id=>document.getElementById(id);
+const map=L.map('map',{zoomControl:false}).setView([-6.2088,106.8456],12);
+L.control.zoom({position:'bottomright'}).addTo(map);
+const cartoTileUrl='https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png';
+const osmTileUrl='https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const osmAttribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+const cartoCredit='&copy; <a href="https://carto.com/attributions">CARTO</a>';
+const tiles=L.tileLayer(osmTileUrl,{maxZoom:19,attribution:osmAttribution}).addTo(map);
+let usingCarto=false;
+$('applyCartoKey').onclick=()=>{
+  const key=$('cartoApiKey').value.trim();
+  if(!key){$('cartoKeyStatus').textContent='Enter your CARTO API key first.';$('cartoApiKey').focus();return}
+  if(!usingCarto)map.attributionControl.addAttribution(cartoCredit);
+  usingCarto=true;
+  tiles.setUrl(cartoTileUrl+'?key='+encodeURIComponent(key));
+  $('cartoKeyStatus').textContent='Loading CARTO Voyager… The key is used only for CARTO tile requests.';
+};
+$('useOsm').onclick=()=>{
+  usingCarto=false;
+  tiles.setUrl(osmTileUrl);
+  map.attributionControl.removeAttribution(cartoCredit);
+  $('cartoKeyStatus').textContent='OpenStreetMap is active. No API key is needed.';
+};
+$('cartoApiKey').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('applyCartoKey').click()}});
+tiles.on('tileload',()=>{
+  if(usingCarto)$('cartoKeyStatus').textContent='CARTO Voyager is active.';
+});
+tiles.on('tileerror',()=>{
+  if(usingCarto)$('cartoKeyStatus').textContent='CARTO tiles failed to load. Check the key or switch to OpenStreetMap.';
+});
+
+/* existing reports */
+const col={High:'#c5221f',Medium:'#e37400',Low:'#188038'};
+const layer=L.layerGroup().addTo(map);
+function addReport(r){
+  const c=L.circleMarker([r.lat,r.lng],{radius:9,color:'#fff',weight:2,fillColor:col[r.priority]||'#5f6368',fillOpacity:1,bubblingMouseEvents:false}).addTo(layer);
+  const d=document.createElement('div');d.className='pop';
+  const t=document.createElement('b');t.textContent=r.road;d.appendChild(t);
+  const m=document.createElement('div');m.className='muted';m.textContent=(r.classes.join(', ')||'No detections')+' · '+r.status;d.appendChild(m);
+  const a=document.createElement('a');a.href='/report/'+r.id;a.textContent='Open report';d.appendChild(a);
+  c.bindPopup(d);
+}
+fetch('/api/reports').then(r=>r.json()).then(rs=>{rs.forEach(addReport);
+  if(rs.length)map.fitBounds(rs.map(r=>[r.lat,r.lng]),{padding:[60,60],maxZoom:16})});
+
+/* pick a spot + toolbar */
+const pinIcon=L.divIcon({className:'',iconSize:[30,42],iconAnchor:[15,42],popupAnchor:[0,-38],
+  html:'<svg width="30" height="42" viewBox="0 0 30 42"><path d="M15 0C6.7 0 0 6.7 0 15c0 11 15 27 15 27s15-16 15-27C30 6.7 23.3 0 15 0z" fill="#ea4335"/><circle cx="15" cy="15" r="6" fill="#a50e0e"/></svg>'});
+let pin=null,picked=null;
+function toolbar(){
+  const {lat,lng}=picked,f=n=>n.toFixed(5);
+  const el=document.createElement('div');el.className='tb';
+  el.innerHTML='<div class="xy">'+f(lat)+', '+f(lng)+'</div><div class="row">'+
+   '<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query='+lat+','+lng+'">'+
+   '<svg class="ic" viewBox="0 0 24 24" width="18" height="18"><path d="M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z"/></svg>Show on Google Maps</a>'+
+   '<button class="btn primary" type="button" id="repBtn"><svg class="ic" viewBox="0 0 24 24" width="18" height="18"><path d="M14.4 6 14 4H5v17h2v-7h5.6l.4 2h7V6z"/></svg>Report damage</button></div>';
+  el.querySelector('#repBtn').onclick=()=>openReport();
+  return el;
+}
+function pick(ll){
+  picked=ll;
+  if(!pin){pin=L.marker(ll,{icon:pinIcon,draggable:true}).addTo(map);
+    pin.on('dragend',()=>{picked=pin.getLatLng();pin.setPopupContent(toolbar());pin.openPopup();if(!$('side').hidden)syncForm()});}
+  else pin.setLatLng(ll);
+  pin.bindPopup(toolbar(),{closeButton:false,autoPanPadding:[20,80]}).openPopup();
+  $('hint').style.opacity=0;
+}
+map.on('click',e=>pick(e.latlng));
+
+/* report sidebar */
+function syncForm(){
+  $('lat').value=picked.lat.toFixed(6);$('lng').value=picked.lng.toFixed(6);
+  $('coordTxt').textContent=picked.lat.toFixed(5)+', '+picked.lng.toFixed(5);
+  fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&lat='+picked.lat+'&lon='+picked.lng)
+   .then(r=>r.json()).then(j=>{const n=j.address&&(j.address.road||j.address.pedestrian||j.address.suburb);if(n&&(!$('rn').value||$('rn').dataset.auto))$('rn').value=n,$('rn').dataset.auto=1}).catch(()=>{});
+}
+$('rn').addEventListener('input',()=>delete $('rn').dataset.auto);
+function openReport(){
+  if(!picked)return;
+  $('rf').hidden=false;$('done').hidden=true;$('errs').hidden=true;
+  $('side').hidden=false;document.body.classList.add('side-open');syncForm();
+  if(innerWidth>640){const p=map.latLngToContainerPoint(picked),t=408+(innerWidth-408)/2;map.panBy([p.x-t,0])}
+  pin.closePopup();$('rn').focus();
+}
+function closePanel(id){$(id).hidden=true;if(id==='side')document.body.classList.remove('side-open')}
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>closePanel(b.dataset.close));
+$('menuBtn').onclick=()=>{$('menu').hidden=false};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closePanel('menu');closePanel('side')}});
+map.on('click',()=>closePanel('menu'));
+
+$('rf').onsubmit=async e=>{
+  e.preventDefault();const btn=$('send');btn.disabled=true;btn.textContent='Analysing photos…';$('errs').hidden=true;
+  let j;try{const r=await fetch('/submit',{method:'POST',body:new FormData($('rf')),headers:{'X-Requested-With':'fetch'}});j=await r.json()}
+  catch(_){j={ok:false,errors:['Could not reach the server. Check your connection and try again.']}}
+  btn.disabled=false;btn.textContent='Submit report';
+  if(!j.ok){const ul=document.createElement('ul');j.errors.forEach(t=>{const li=document.createElement('li');li.textContent=t;ul.appendChild(li)});
+    $('errs').replaceChildren(ul);$('errs').hidden=false;return}
+  addReport({id:j.id,road:j.road,lat:j.lat,lng:j.lng,status:j.status,priority:j.priority,classes:j.classes});
+  if(pin){map.removeLayer(pin);pin=null}
+  const d=$('done');d.replaceChildren();
+  const h=document.createElement('h2');h.textContent='Report #'+j.id+' submitted';h.style.cssText='font:500 18px Roboto;margin:0 0 8px';d.appendChild(h);
+  const p=document.createElement('p');
+  p.textContent=j.mode==='no-model'?'Your photos were saved, but no detection model is loaded, so they have not been analysed.':
+    j.n_det?('Detected '+j.n_det+' damage instance'+(j.n_det>1?'s':'')+': '+j.classes.join(', ')+'.'):'No damage was detected in your photos.';
+  d.appendChild(p);
+  if(j.priority){const q=document.createElement('p');q.append('Inspection priority: ');const c=document.createElement('span');c.className='chip c-'+j.priority.toLowerCase();c.textContent=j.priority;q.appendChild(c);d.appendChild(q)}
+  const a=document.createElement('a');a.className='btn primary full';a.href=j.url;a.textContent='View detection results';d.appendChild(a);
+  const b=document.createElement('button');b.className='btn full';b.type='button';b.textContent='Done';b.onclick=()=>{closePanel('side');$('rf').reset();$('hint').style.opacity=1};d.appendChild(b);
+  $('rf').hidden=true;d.hidden=false;
+};
+
+/* search + locate */
+$('searchForm').onsubmit=async e=>{e.preventDefault();const q=$('q').value.trim();if(!q)return;
+  $('hint').textContent='Searching…';$('hint').style.opacity=1;
+  try{
+    const response=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q='+encodeURIComponent(q));
+    if(!response.ok)throw new Error('Search request failed');
+    const results=await response.json();
+    if(!results.length){$('hint').textContent='No results for "'+q+'"';return}
+    const b=results[0].boundingbox;
+    map.fitBounds([[+b[0],+b[2]],[+b[1],+b[3]]],{maxZoom:17});
+    $('hint').textContent='Click the map to pick a spot';
+  }catch(_){$('hint').textContent='Place search failed. Please try again.'}
+};
+$('locate').onclick=()=>{if(!navigator.geolocation){alert('This browser cannot share location.');return}
+  navigator.geolocation.getCurrentPosition(p=>{const ll=L.latLng(p.coords.latitude,p.coords.longitude);map.setView(ll,17);pick(ll)},
+  ()=>alert('Location permission was denied. Click the map to pick a spot instead.'))};
+</script></body></html>

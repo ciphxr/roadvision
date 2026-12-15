@@ -1,0 +1,42 @@
+{% extends "base.html" %}{% block title %}Report {{ r.report_id }} · RoadVision AI{% endblock %}
+{% block head %}<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>{% endblock %}
+{% block content %}
+{% set staff = g.user.role in STAFF %}
+<div class="lead"><div><h1>{{ r.road_name }}</h1>
+<span class="muted">Report #{{ r.report_id }} · {{ r.road_class }} road · {{ r.created_at[:16] }} · by {{ r.author }}</span></div>
+<div><span class="badge b-{{ r.status|lower|replace(' ','-') }}">{{ r.status }}</span>
+{% if r.priority %} <span class="badge b-{{ r.priority|lower }}">{{ r.priority }} priority</span>{% endif %}</div></div>
+{% if r.description %}<p>{{ r.description }}</p>{% endif %}
+<div class="grid2"><div>
+{% for im in images %}<div class="panel"><div class="photo"><img src="{{ url_for('upload', name=im.image_path) }}" alt="Uploaded road photo">
+{% for d in im.dets %}<div class="box" style="left:{{ d.box[0]*100 }}%;top:{{ d.box[1]*100 }}%;width:{{ (d.box[2]-d.box[0])*100 }}%;height:{{ (d.box[3]-d.box[1])*100 }}%"><span>{{ d.damage_class }} {{ (d.confidence_score*100)|round|int }}%</span></div>{% endfor %}</div>
+{% if im.detector == 'no-model' %}<div class="notice">No detection model was loaded when this photo was analysed, so "no damage" here means <b>not checked</b>.</div>
+{% elif im.detector == 'demo-random' %}<div class="notice">Demo detections (random). Not a real analysis.</div>{% endif %}
+{% if im.dets %}<table><thead><tr><th>Damage</th><th>Confidence</th><th>Est. severity</th></tr></thead><tbody>
+{% for d in im.dets %}<tr><td>{{ d.name }}</td><td>{{ (d.confidence_score*100)|round|int }}%</td><td><span class="badge b-{{ d.severity|lower }}">{{ d.severity }}</span></td></tr>{% endfor %}</tbody></table>
+<p class="small muted">Severity is an AI estimate and needs human verification.</p>{% elif im.detector not in ('no-model',) %}<p class="muted">No damage detected in this photo.</p>{% endif %}
+</div>{% endfor %}</div>
+<div><div class="panel"><h3>Location</h3><div id="locator"></div><p class="small muted">{{ r.latitude }}, {{ r.longitude }}</p></div>
+{% if staff %}
+<div class="panel"><h3>Update status</h3><form method="post" action="{{ url_for('set_status', rid=r.report_id) }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<select name="status" aria-label="Status">{% for s in STATUSES %}<option {{ 'selected' if s==r.status }}>{{ s }}</option>{% endfor %}</select><button class="btn sm">Save status</button></form></div>
+<div class="panel"><h3>Inspection priority</h3>
+{% for p in pri %}<div class="small">{{ p.priority_level }} · {{ p.assessment_method }}{% if p.score %} (score {{ p.score }}){% endif %} · {{ p.created_at[:16] }}</div>{% endfor %}
+{% if g.user.role == 'administrator' %}<form method="post" action="{{ url_for('override_priority', rid=r.report_id) }}" class="inline" style="margin-top:.7rem"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<select name="priority" aria-label="Priority">{% for p in ['High','Medium','Low'] %}<option>{{ p }}</option>{% endfor %}</select><button class="btn alt sm">Override</button></form>{% endif %}</div>
+<div class="panel"><h3>Possible duplicates</h3>
+{% for m in dups %}<p class="small"><a href="{{ url_for('report', rid=m.report_id if m.report_id != r.report_id else m.matched_report_id) }}">{{ m.road_name }}</a> · {{ m.distance_m }} m away · match {{ m.similarity_score }} · <span class="badge b-pending">{{ m.review_status }}</span>
+{% if m.review_status == 'pending' and g.user.role in ('administrator','inspector') %}
+<form method="post" action="{{ url_for('review_duplicate', mid=m.match_id) }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="back" value="{{ r.report_id }}">
+<button class="btn sm" name="decision" value="confirmed">Same damage</button><button class="btn alt sm" name="decision" value="dismissed">Different</button></form>{% endif %}</p>
+{% else %}<p class="muted small">None flagged.</p>{% endfor %}</div>
+<div class="panel"><h3>Maintenance</h3>
+{% for m in maint %}<p class="small"><b>{{ m.status }}</b> · {{ m.action_description }}{% if m.completion_date %} (done {{ m.completion_date }}){% endif %}</p>{% else %}<p class="muted small">No maintenance recorded.</p>{% endfor %}
+{% if g.user.role in ('administrator','maintenance_officer') %}<form method="post" action="{{ url_for('add_maintenance', rid=r.report_id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<label for="ad">Action</label><input id="ad" name="action_description" required>
+<div class="inline"><div><label for="ms">Status</label><select id="ms" name="status"><option>Planned</option><option>In progress</option><option>Completed</option></select></div>
+<div><label for="cd">Completion date</label><input id="cd" type="date" name="completion_date"></div><button class="btn sm">Add record</button></div></form>{% endif %}</div>
+{% endif %}</div></div>
+<script>const m=L.map('locator').setView([{{ r.latitude }},{{ r.longitude }}],16);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(m);L.marker([{{ r.latitude }},{{ r.longitude }}]).addTo(m);</script>
+{% endblock %}

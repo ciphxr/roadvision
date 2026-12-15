@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block title %}Analytics · RoadVision AI{% endblock %}
+{% block head %}<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>{% endblock %}
+{% block content %}<div class="lead"><h1>Analytics</h1><a class="btn" href="{{ url_for('export_csv') }}">Download inspection summary (CSV)</a></div>
+<p><b id="total">-</b> reports submitted.</p>
+<div class="grid2">{% for id,t in [('class','Damage categories'),('status','Report status'),('severity','Estimated severity'),('priority','Inspection priority'),('road','Reports by road'),('day','Reports per day')] %}
+<div class="chartbox"><h3>{{ t }}</h3><canvas id="c-{{ id }}" height="170" role="img" aria-label="{{ t }} chart"></canvas></div>{% endfor %}</div>
+<script>const names={{ CLASSES|tojson }};
+fetch('/api/analytics').then(r=>r.json()).then(s=>{document.getElementById('total').textContent=s.total;
+const mk=(id,rows,type,label)=>new Chart(document.getElementById('c-'+id),{type,data:{labels:rows.map(r=>label?label(r.k):r.k),datasets:[{data:rows.map(r=>r.n),backgroundColor:['#f2b705','#2d3137','#b86e00','#2f7a58','#b3261e','#62666d','#8d8a80','#cdc9bf'],borderColor:'#1f2226',borderWidth:1}]},
+options:{plugins:{legend:{display:type==='doughnut'}},scales:type==='doughnut'?{}:{y:{beginAtZero:true,ticks:{precision:0}}}}});
+mk('class',s.by_class,'bar',k=>names[k]||k);mk('status',s.by_status,'doughnut');mk('severity',s.by_severity,'doughnut');
+mk('priority',s.by_priority,'doughnut');mk('road',s.by_road,'bar');mk('day',s.by_day.slice().reverse(),'bar')});</script>{% endblock %}
