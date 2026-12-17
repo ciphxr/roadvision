@@ -319,6 +319,13 @@ def upload(name):
     return send_from_directory(app.config["UPLOAD_FOLDER"], name)
 
 
+@app.route("/img/<path:name>")
+def img_file(name):
+    if not name or ".." in name:
+        abort(404)
+    return send_from_directory(os.path.join(BASE, "img"), name)
+
+
 # ---------- staff actions ----------
 @app.post("/report/<int:rid>/status")
 @roles_required(*STAFF)

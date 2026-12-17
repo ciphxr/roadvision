@@ -8,7 +8,8 @@ h1{font-size:2.3rem;font-weight:700}h2{font-size:1.5rem;font-weight:600}h3{font-
 a{color:inherit}
 .top{background:var(--asphalt);color:var(--chalk);display:flex;gap:1.5rem;align-items:center;flex-wrap:wrap;padding:.8rem 1.25rem .95rem;position:relative}
 .top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4px;background:repeating-linear-gradient(90deg,var(--paint) 0 28px,transparent 28px 48px)}
-.brand{font:700 1.4rem "Barlow Semi Condensed",sans-serif;text-decoration:none;margin-right:auto}
+.brand{display:flex;align-items:center;text-decoration:none;margin-right:auto}
+.brand img{display:block;height:40px;max-width:240px;object-fit:contain}
 .top nav{display:flex;gap:1.1rem;flex-wrap:wrap;align-items:center}
 .top nav a,.linkbtn{color:var(--chalk);text-decoration:none;opacity:.85;background:none;border:0;font:inherit;cursor:pointer;padding:0}
 .top nav a:hover,.linkbtn:hover{opacity:1;text-decoration:underline;text-decoration-color:var(--paint)}

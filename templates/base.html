@@ -1,10 +1,11 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{% block title %}RoadVision AI{% endblock %}</title>
+<link rel="icon" type="image/x-icon" href="{{ url_for('img_file', name='boxicon.ico') }}">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 {% block head %}{% endblock %}</head><body>
-<header class="top"><a class="brand" href="{{ url_for('home') }}">RoadVision AI</a>
+<header class="top"><a class="brand" href="{{ url_for('home') }}" aria-label="RoadVision AI"><img src="{{ url_for('img_file', name='recticon.png') }}" alt="RoadVision AI"></a>
 <nav>{% if g.user %}
 <a href="{{ url_for('home') }}">Map</a><a href="{{ url_for('history') }}">My reports</a>
 {% if g.user.role in STAFF %}<a href="{{ url_for('admin') }}">Review</a><a href="{{ url_for('analytics') }}">Analytics</a>{% endif %}

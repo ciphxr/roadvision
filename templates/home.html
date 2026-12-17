@@ -1,12 +1,13 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>RoadVision AI</title>
+<link rel="icon" type="image/x-icon" href="{{ url_for('img_file', name='boxicon.ico') }}">
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="{{ url_for('static', filename='map.css') }}">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script></head><body>
 <header class="map-topbar">
-  <a class="map-brand" href="{{ url_for('home') }}">RoadVision AI</a>
+  <a class="map-brand" href="{{ url_for('home') }}" aria-label="RoadVision AI"><img src="{{ url_for('img_file', name='recticon.png') }}" alt="RoadVision AI"></a>
   <nav id="mapTopNav" aria-label="Main navigation">
     <a href="{{ url_for('home') }}">Map</a>
     <a href="{{ url_for('history') }}">My reports</a>
