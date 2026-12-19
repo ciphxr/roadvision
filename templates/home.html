@@ -30,11 +30,9 @@
   <div class="ph"><h1>RoadVision AI</h1><button class="ibtn closeBtn" data-close="menu" aria-label="Close menu"><svg class="ic" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button></div>
   <p class="pb muted" style="padding-bottom:0">Signed in as {{ g.user.name }}</p>
   <div class="pb">
-    <label for="cartoApiKey">CARTO API key</label>
-    <input id="cartoApiKey" type="password" placeholder="Enter CARTO API key" autocomplete="off" spellcheck="false">
-    <button class="btn primary keyApply" id="applyCartoKey" type="button">Use CARTO Voyager</button>
+    {% if carto_api_key %}<button class="btn primary keyApply" id="applyCartoKey" type="button">Use CARTO Voyager</button>{% endif %}
     <button class="btn keyApply" id="useOsm" type="button">Use OpenStreetMap</button>
-    <p class="small muted" id="cartoKeyStatus" role="status">OpenStreetMap is active and does not need an API key. CARTO keys are sent to CARTO only and are not saved by this app.</p>
+    <p class="small muted" id="cartoKeyStatus" role="status">{% if carto_api_key %}OpenStreetMap is active.{% else %}OpenStreetMap is active. Configure CARTO_API_KEY on the server to enable CARTO Voyager.{% endif %}</p>
   </div>
   <a href="{{ url_for('history') }}">My reports</a>
   {% if g.user.role in STAFF %}<hr><a href="{{ url_for('admin') }}">Review reports</a><a href="{{ url_for('analytics') }}">Analytics</a>{% endif %}
@@ -66,19 +64,18 @@
 const $=id=>document.getElementById(id);
 const map=L.map('map',{zoomControl:false}).setView([-6.2088,106.8456],12);
 L.control.zoom({position:'bottomright'}).addTo(map);
-const cartoTileUrl='https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png';
+const cartoApiKey={{ carto_api_key|tojson }};
+const cartoTileUrl='https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key='+encodeURIComponent(cartoApiKey);
 const osmTileUrl='https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const osmAttribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 const cartoCredit='&copy; <a href="https://carto.com/attributions">CARTO</a>';
 const tiles=L.tileLayer(osmTileUrl,{maxZoom:19,attribution:osmAttribution}).addTo(map);
 let usingCarto=false;
-$('applyCartoKey').onclick=()=>{
-  const key=$('cartoApiKey').value.trim();
-  if(!key){$('cartoKeyStatus').textContent='Enter your CARTO API key first.';$('cartoApiKey').focus();return}
+if($('applyCartoKey'))$('applyCartoKey').onclick=()=>{
   if(!usingCarto)map.attributionControl.addAttribution(cartoCredit);
   usingCarto=true;
-  tiles.setUrl(cartoTileUrl+'?key='+encodeURIComponent(key));
-  $('cartoKeyStatus').textContent='Loading CARTO Voyager… The key is used only for CARTO tile requests.';
+  tiles.setUrl(cartoTileUrl);
+  $('cartoKeyStatus').textContent='Loading CARTO Voyager…';
 };
 $('useOsm').onclick=()=>{
   usingCarto=false;
@@ -86,7 +83,6 @@ $('useOsm').onclick=()=>{
   map.attributionControl.removeAttribution(cartoCredit);
   $('cartoKeyStatus').textContent='OpenStreetMap is active. No API key is needed.';
 };
-$('cartoApiKey').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('applyCartoKey').click()}});
 tiles.on('tileload',()=>{
   if(usingCarto)$('cartoKeyStatus').textContent='CARTO Voyager is active.';
 });
@@ -111,7 +107,7 @@ fetch('/api/reports').then(r=>r.json()).then(rs=>{rs.forEach(addReport);
 /* pick a spot + toolbar */
 const pinIcon=L.divIcon({className:'',iconSize:[30,42],iconAnchor:[15,42],popupAnchor:[0,-38],
   html:'<svg width="30" height="42" viewBox="0 0 30 42"><path d="M15 0C6.7 0 0 6.7 0 15c0 11 15 27 15 27s15-16 15-27C30 6.7 23.3 0 15 0z" fill="#ea4335"/><circle cx="15" cy="15" r="6" fill="#a50e0e"/></svg>'});
-let pin=null,picked=null;
+let pin=null,picked=null,locationCheckId=0;
 function toolbar(){
   const {lat,lng}=picked,f=n=>n.toFixed(5);
   const el=document.createElement('div');el.className='tb';
@@ -122,10 +118,28 @@ function toolbar(){
   el.querySelector('#repBtn').onclick=()=>openReport();
   return el;
 }
-function pick(ll){
+async function checkLocation(ll){
+  const checkId=++locationCheckId;
+  try{
+    const response=await fetch('/api/location-check?lat='+encodeURIComponent(ll.lat)+'&lng='+encodeURIComponent(ll.lng));
+    const result=await response.json();
+    if(checkId!==locationCheckId)return false;
+    if(!response.ok||!result.valid){alert(result.reason||'Could not verify this location. Please try again.');return false}
+    return true;
+  }catch(_){
+    if(checkId===locationCheckId)alert('Could not verify this location. Check your connection and try again.');
+    return false;
+  }
+}
+async function pick(ll){
+  if(!await checkLocation(ll))return;
   picked=ll;
   if(!pin){pin=L.marker(ll,{icon:pinIcon,draggable:true}).addTo(map);
-    pin.on('dragend',()=>{picked=pin.getLatLng();pin.setPopupContent(toolbar());pin.openPopup();if(!$('side').hidden)syncForm()});}
+    pin.on('dragend',async()=>{
+      const previous=picked,next=pin.getLatLng();
+      if(!await checkLocation(next)){pin.setLatLng(previous);return}
+      picked=next;pin.setPopupContent(toolbar());pin.openPopup();if(!$('side').hidden)syncForm()
+    });}
   else pin.setLatLng(ll);
   pin.bindPopup(toolbar(),{closeButton:false,autoPanPadding:[20,80]}).openPopup();
   $('hint').style.opacity=0;

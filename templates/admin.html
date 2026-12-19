@@ -1,11 +1,35 @@
 {% extends "base.html" %}{% block title %}Review · RoadVision AI{% endblock %}
 {% block content %}<div class="lead"><h1>Review reports</h1>{% if pending_dups %}<span class="notice" style="margin:0">{{ pending_dups }} possible duplicate{{ 's' if pending_dups != 1 }} awaiting review</span>{% endif %}</div>
+<nav class="view-toggle" aria-label="Report display">
+<a class="btn sm {{ 'alt' if view != 'grid' }}" href="{{ grid_url }}" {% if view == 'grid' %}aria-current="page"{% endif %}>Grid</a>
+<a class="btn sm {{ 'alt' if view != 'list' }}" href="{{ list_url }}" {% if view == 'list' %}aria-current="page"{% endif %}>List</a>
+</nav>
 <form method="get" class="panel inline">
+<input type="hidden" name="view" value="{{ view }}">
 <div><label for="f1">Road</label><input id="f1" name="road" value="{{ q.road or '' }}"></div>
 <div><label for="f2">Category</label><select id="f2" name="damage_class"><option value="">All</option>{% for k,v in CLASSES.items() %}<option value="{{ k }}" {{ 'selected' if q.damage_class==k }}>{{ v }}</option>{% endfor %}</select></div>
 <div><label for="f3">Status</label><select id="f3" name="status"><option value="">All</option>{% for s in STATUSES %}<option {{ 'selected' if q.status==s }}>{{ s }}</option>{% endfor %}</select></div>
 <div><label for="f4">From</label><input id="f4" type="date" name="from" value="{{ q['from'] or '' }}"></div>
 <div><label for="f5">To</label><input id="f5" type="date" name="to" value="{{ q.to or '' }}"></div>
 <div><label for="f6">Sort</label><select id="f6" name="sort"><option value="">Newest</option><option value="priority" {{ 'selected' if q.sort=='priority' }}>Priority</option></select></div>
-<button class="btn sm">Apply filters</button><a class="btn alt sm" href="{{ url_for('admin') }}">Clear</a></form>
-{% include "_table.html" %}{% endblock %}
+<button class="btn sm">Apply filters</button><a class="btn alt sm" href="{{ url_for('admin', view=view) }}">Clear</a></form>
+{% if view == 'grid' %}
+<section class="review-grid" aria-label="Report grid">
+{% for r in reports %}<article class="review-card">
+<a class="review-card-image" href="{{ url_for('report', rid=r.report_id) }}" aria-label="Open report {{ r.report_id }}">
+{% if r.preview_image %}<img src="{{ url_for('upload', name=r.preview_image) }}" alt="Photo for {{ r.road_name }}" loading="lazy">{% else %}<span class="muted">No image</span>{% endif %}
+</a>
+<div class="review-card-body">
+<h2><a href="{{ url_for('report', rid=r.report_id) }}">#{{ r.report_id }} · {{ r.road_name }}</a></h2>
+<p>{% if r.classes %}{% for c in r.classes.split(',') %}{{ CLASSES.get(c, c) }}{{ ', ' if not loop.last }}{% endfor %}{% else %}<span class="muted">No detections</span>{% endif %}</p>
+<div class="review-card-meta">
+{% if r.priority %}<span class="badge b-{{ r.priority|lower }}">{{ r.priority }}</span>{% endif %}
+<span class="badge b-{{ r.status|lower|replace(' ','-') }}">{{ r.status }}</span>
+<span class="small muted">{{ r.created_at[:10] }}</span>
+</div>
+</div>
+</article>
+{% else %}<p class="muted">No reports found.</p>{% endfor %}
+</section>
+{% else %}{% include "_table.html" %}{% endif %}
+{% endblock %}

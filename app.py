@@ -4,8 +4,11 @@ from flask import (Flask, Response, abort, flash, g, jsonify, redirect, render_t
                    request, send_from_directory, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 import ai
+from credentials import get_api_key
 
 BASE = os.path.dirname(os.path.abspath(__file__))
+IDN_BOUNDARY = os.path.join(BASE, "data", "indonesia.geojson")
+IDN_LAKES = os.path.join(BASE, "data", "indonesia_lakes.geojson")
 app = Flask(__name__)
 app.config.update(SECRET_KEY=os.environ.get("SECRET_KEY", "dev-change-me"),
                   UPLOAD_FOLDER=os.path.join(BASE, "uploads"), MAX_CONTENT_LENGTH=32 * 1024 * 1024,
@@ -147,11 +150,64 @@ REPORT_SQL = """
 SELECT r.*, u.name AS author,
  (SELECT group_concat(DISTINCT d.damage_class) FROM detections d JOIN images i USING(image_id) WHERE i.report_id=r.report_id) AS classes,
  (SELECT COUNT(*) FROM detections d JOIN images i USING(image_id) WHERE i.report_id=r.report_id) AS n_det,
+ (SELECT image_path FROM images WHERE images.report_id=r.report_id ORDER BY image_id LIMIT 1) AS preview_image,
  (SELECT priority_level FROM priority_assessments p WHERE p.report_id=r.report_id ORDER BY priority_id DESC LIMIT 1) AS priority,
  (SELECT MAX(CASE s.severity WHEN 'Severe' THEN 3 WHEN 'Moderate' THEN 2 ELSE 1 END) FROM severity_assessments s
     JOIN detections d USING(detection_id) JOIN images i USING(image_id) WHERE i.report_id=r.report_id) AS sev_rank
 FROM reports r JOIN users u USING(user_id)"""
 SEV = {3: "Severe", 2: "Moderate", 1: "Minor"}
+
+
+def _point_in_ring(lng, lat, ring):
+    inside = False
+    for (x1, y1), (x2, y2) in zip(ring, ring[1:]):
+        cross = (lng - x1) * (y2 - y1) - (lat - y1) * (x2 - x1)
+        if (abs(cross) < 1e-10 and min(x1, x2) <= lng <= max(x1, x2)
+                and min(y1, y2) <= lat <= max(y1, y2)):
+            return True
+        if (y1 > lat) != (y2 > lat) and lng < (x2 - x1) * (lat - y1) / (y2 - y1) + x1:
+            inside = not inside
+    return inside
+
+
+def _read_polygons(path):
+    with open(path, encoding="utf-8") as boundary_file:
+        features = json.load(boundary_file)["features"]
+    polygons = []
+    for feature in features:
+        geometry = feature["geometry"]
+        if geometry["type"] == "Polygon":
+            coordinates = [geometry["coordinates"]]
+        elif geometry["type"] == "MultiPolygon":
+            coordinates = geometry["coordinates"]
+        else:
+            raise ValueError(f"Unsupported boundary geometry: {geometry['type']}")
+        for rings in coordinates:
+            outer = tuple((point[0], point[1]) for point in rings[0])
+            bounds = (min(p[0] for p in outer), min(p[1] for p in outer),
+                      max(p[0] for p in outer), max(p[1] for p in outer))
+            holes = tuple(tuple((point[0], point[1]) for point in ring) for ring in rings[1:])
+            polygons.append((bounds, outer, holes))
+    return polygons
+
+
+_IDN_POLYGONS = _read_polygons(IDN_BOUNDARY)
+_IDN_WATER_POLYGONS = _read_polygons(IDN_LAKES)
+
+
+def _inside_polygons(lat, lng, polygons):
+    for (min_lng, min_lat, max_lng, max_lat), outer, holes in polygons:
+        if min_lng <= lng <= max_lng and min_lat <= lat <= max_lat and _point_in_ring(lng, lat, outer):
+            if not any(_point_in_ring(lng, lat, hole) for hole in holes):
+                return True
+    return False
+
+
+def is_indonesian_land(lat, lng):
+    if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+        return False
+    return (_inside_polygons(lat, lng, _IDN_POLYGONS)
+            and not _inside_polygons(lat, lng, _IDN_WATER_POLYGONS))
 
 
 def fetch_reports(where="", params=()):
@@ -235,6 +291,9 @@ def submit():
                 raise ValueError
         except ValueError:
             errs.append("Pick the damage location on the map or use your current location.")
+        else:
+            if not is_indonesian_land(lat, lng):
+                errs.append("Choose a location on land in Indonesia.")
         if not files:
             errs.append("Upload at least one photo.")
         elif any("." not in x.filename or x.filename.rsplit(".", 1)[1].lower() not in EXT for x in files):
@@ -264,7 +323,8 @@ def submit():
 @app.route("/")
 @login_required
 def home():
-    return render_template("home.html", mode=ai.mode())
+    return render_template("home.html", mode=ai.mode(),
+                           carto_api_key=get_api_key("carto") or "")
 
 
 @app.route("/history")
@@ -286,6 +346,17 @@ def api_reports():
                      "status": r["status"], "priority": r["priority"], "severity": r["severity"],
                      "classes": [ai.CLASSES.get(c, c) for c in (r["classes"] or "").split(",") if c]}
                     for r in fetch_reports("WHERE r.status!='Rejected'")])
+
+
+@app.route("/api/location-check")
+@login_required
+def location_check():
+    try:
+        lat, lng = float(request.args["lat"]), float(request.args["lng"])
+    except (KeyError, ValueError):
+        return jsonify(valid=False, reason="Invalid coordinates."), 400
+    valid = is_indonesian_land(lat, lng)
+    return jsonify(valid=valid, reason="" if valid else "Choose a location on land in Indonesia.")
 
 
 @app.route("/report/<int:rid>")
@@ -393,7 +464,14 @@ def admin():
     if q.get("sort") == "priority":
         reps.sort(key=lambda r: rank.get(r["priority"], 3))
     pend = db().execute("SELECT COUNT(*) FROM duplicate_matches WHERE review_status='pending'").fetchone()[0]
-    return render_template("admin.html", reports=reps, q=q, pending_dups=pend)
+    view = q.get("view") if q.get("view") in ("grid", "list") else "list"
+    view_args = request.args.to_dict()
+    view_args["view"] = "grid"
+    grid_url = url_for("admin", **view_args)
+    view_args["view"] = "list"
+    list_url = url_for("admin", **view_args)
+    return render_template("admin.html", reports=reps, q=q, pending_dups=pend,
+                           view=view, grid_url=grid_url, list_url=list_url)
 
 
 def stats():
